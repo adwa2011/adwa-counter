@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adwa's Counter</title>
+<meta name="claude:search" content="A small web3 app (DApp) for a Counter smart contract on the Sepolia test network. A person connects MetaMask, reads the current count, presses Increment and sees the transaction status and hash. Teal and white, one large number in the centre.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1817);--ink:light-dark(#10201e,#eaf5f3);--teal:light-dark(#00796b,#4fd1bf);--on:light-dark(#ffffff,#06201c);--field:light-dark(#d5f0ec,#12332f);--soft:light-dark(#4b605d,#a3bab6);--bad:light-dark(#b3261e,#ffb4ab)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.in{max-width:860px;margin:auto;padding:0 max(5vw,16px)}
+button{font:600 17px Figtree,system-ui,sans-serif;min-height:48px;padding:0 24px;border-radius:10px;border:2px solid var(--teal);cursor:pointer;background:transparent;color:var(--teal)}
+button.main{background:var(--teal);color:var(--on)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+a{color:var(--teal)}code{font:14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<style>
+header .in{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-block:20px}
+h1{font-size:32px;line-height:1.05;font-weight:800;margin:0}
+.hero{background:var(--field);text-align:center;padding-block:36px}
+#count{display:block;font-size:clamp(120px,26vw,210px);font-weight:800;line-height:1;color:var(--teal);font-variant-numeric:tabular-nums}
+.hero p{margin:0 0 4px}.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:20px}
+</style>
+<header><div class="in"><h1>Adwa's Counter</h1><button id="connect">Connect Wallet</button></div></header>
+<main>
+<section class="hero"><div class="in">
+<p>Current count</p>
+<output id="count" aria-live="polite">–</output>
+<div class="row"><button id="inc" class="main" disabled>Increment</button><button id="refresh" disabled>Refresh count</button></div>
+</div></section>
+<style>
+#status{font-size:18px;font-weight:600;margin:24px 0 4px}#status.bad{color:var(--bad)}
+dl{display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 16px;margin:20px 0}dt{color:var(--soft)}dd{margin:0}
+footer{color:var(--soft);font-size:14px;padding-bottom:28px}
+@media(max-width:520px){dl{grid-template-columns:minmax(0,1fr);gap:0}dd{margin-bottom:10px}}
+</style>
+<section class="in">
+<p id="status" role="status">Connect your wallet to start.</p>
+<dl>
+<dt>Transaction</dt><dd id="tx">None yet</dd>
+<dt>Wallet</dt><dd><code id="wallet">Not connected</code></dd>
+<dt>Contract</dt><dd><a href="https://sepolia.etherscan.io/address/0xd28ea57be19806aafe492949b2f2dcdd8cc6b981"><code>0xd28ea57be19806aafe492949b2f2dcdd8cc6b981</code></a></dd>
+<dt>Network</dt><dd id="net">Sepolia test network</dd>
+</dl>
+<footer>Increment adds 1 to the count in a Sepolia transaction. Reading the count is free. Page generated with Claude (AI).</footer>
+</section>
+</main>
+<script>
+{
+const C='0xd28ea57be19806aafe492949b2f2dcdd8cc6b981',SEPOLIA='0xaa36a7',COUNT='0x06661abd',INC='0xd09de08a';
+const $=id=>document.getElementById(id);
+let eth=null,acct=null,busy=false;
+addEventListener('eip6963:announceProvider',e=>{if(e.detail.info.rdns==='io.metamask')use(e.detail.provider)});
+const say=(t,bad)=>{$('status').textContent=t;$('status').className=bad?'bad':''};
+const rq=(method,params=[])=>eth.request({method,params});
+const why=e=>e&&e.code===4001?'You cancelled the request in MetaMask.':'Something went wrong: '+((e&&e.message)||e);
+const buttons=()=>{$('inc').disabled=$('refresh').disabled=!acct||busy;$('connect').disabled=busy;$('connect').textContent=acct?'Connected':'Connect Wallet';$('wallet').textContent=acct||'Not connected'};
+const read=async()=>{const r=await rq('eth_call',[{to:C,data:COUNT},'latest']);const n=BigInt(r).toString();$('count').textContent=n;return n};
+function use(p){
+  if(eth)return;eth=p;
+  p.on?.('accountsChanged',a=>{acct=a[0]||null;buttons()});
+  p.on?.('chainChanged',id=>{if(id!==SEPOLIA){say('Switch MetaMask back to Sepolia.',true)}else if(acct)read().catch(()=>{})});
+}
+const onSepolia=async()=>{if(await rq('eth_chainId')!==SEPOLIA)await rq('wallet_switchEthereumChain',[{chainId:SEPOLIA}]);
+  if(await rq('eth_chainId')!==SEPOLIA)throw new Error('MetaMask is not on Sepolia.')};
+const run=async f=>{if(busy)return;busy=true;buttons();try{await f()}catch(e){say(why(e),true)}busy=false;buttons()};
+$('connect').onclick=()=>run(async()=>{
+  if(!eth&&window.ethereum)use(window.ethereum);
+  if(!eth)return say('MetaMask was not found on this page. Open it in Chrome with MetaMask installed.',true);
+  say('Approve the connection in MetaMask.');
+  acct=(await rq('eth_requestAccounts'))[0]||null;
+  await onSepolia();await read();say('Wallet connected. Press Increment to add 1.');
+});
+$('refresh').onclick=()=>run(async()=>{await onSepolia();say('The count is '+await read()+'.')});
+$('inc').onclick=()=>run(async()=>{
+  await onSepolia();say('Confirm the transaction in MetaMask.');
+  const h=await rq('eth_sendTransaction',[{from:acct,to:C,data:INC}]);
+  const a=document.createElement('a'),c=document.createElement('code');a.href='https://sepolia.etherscan.io/tx/'+h;c.textContent=h;a.append(c);$('tx').replaceChildren(a);
+  say('Transaction sent. Waiting for Sepolia to confirm it.');
+  let r=null;for(let i=0;i<90&&!r;i++){await new Promise(f=>setTimeout(f,2000));r=await rq('eth_getTransactionReceipt',[h])}
+  if(!r)return say('Still waiting. Press Refresh count in a minute.',true);
+  if(r.status!=='0x1')return say('The transaction failed, so the count did not change.',true);
+  say('Increment confirmed in block '+Number(BigInt(r.blockNumber))+'. The count is now '+await read()+'.');
+});
+dispatchEvent(new Event('eip6963:requestProvider'));
+setTimeout(()=>{if(!eth&&window.ethereum)use(window.ethereum);if(!eth)say('MetaMask was not found on this page. Open it in Chrome with MetaMask installed.',true);else rq('eth_chainId').then(id=>{if(id===SEPOLIA)return read()}).catch(()=>{})},1200);
+}
+</script>
+</body>
+</html>
